@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Career Analyst & Roadmap Generator</title>
+    <!-- Load Tailwind CSS via CDN for modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load PDF.js for PDF reading -->
+    <script type="module">
+        import * as pdfjsLib from 'https://mozilla.github.io/pdf.js/build/pdf.mjs';
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://mozilla.github.io/pdf.js/build/pdf.worker.mjs';
+        window.pdfjsLib = pdfjsLib; // Expose to global scope for the main script
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .container-wrapper { max-width: 960px; }
+        .card-header { font-weight: 600; background-color: #1e40af; color: white; padding: 1rem; border-radius: 0.5rem 0.5rem 0 0; }
+        .shadow-custom { box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="container-wrapper mx-auto">
+        <h1 class="text-3xl md:text-4xl font-extrabold text-center mb-6 text-blue-800">
+            🚀 Career Gap Analysis & Roadmap Generator
+        </h1>
+        
+        <!-- Global Message Modal (Custom Alert/Error Box) -->
+        <div id="messageModal" class="fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center z-50 hidden">
+            <div class="bg-white rounded-xl shadow-2xl p-6 w-11/12 md:w-1/3 border-t-4 border-red-500">
+                <h3 id="modalTitle" class="text-2xl font-bold mb-3 text-red-700">Analysis Error</h3>
+                <p id="modalBody" class="text-gray-700 mb-6"></p>
+                <button onclick="document.getElementById('messageModal').classList.add('hidden')" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg w-full transition duration-150">
+                    Close
+                </button>
+            </div>
+        </div>
+
+        <!-- Input Section -->
+        <div class="bg-white rounded-xl shadow-custom mb-8">
+            <div class="card-header bg-indigo-700">Define Your Career Goal</div>
+            <div class="p-6">
+                <form id="gapAnalysisForm">
+                    <!-- Target Role Selector -->
+                    <div class="mb-5">
+                        <label for="targetRoleSelect" class="block text-gray-700 font-semibold mb-2">
+                            1. Select Your Target Job Title:
+                        </label>
+                        <select id="targetRoleSelect" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 bg-gray-50 text-lg">
+                            <option value="Data Scientist">Data Scientist</option>
+                            <option value="Cloud Architect">Cloud Architect (AWS/Azure)</option>
+                            <option value="Full Stack Developer">Full Stack Developer (React/Node)</option>
+                            <option value="Cyber Security Analyst">Cyber Security Analyst</option>
+                        </select>
+                    </div>
+
+                    <!-- Required Skills (Auto-Populated Template) -->
+                    <div class="mb-5">
+                        <label for="requiredSkills" class="block text-gray-700 font-semibold mb-2">
+                            2. Required Core Skills (Auto-Populated Template):
+                        </label>
+                        <textarea class="w-full p-3 border border-gray-300 rounded-lg bg-yellow-50 text-gray-800" id="requiredSkills" rows="3" placeholder="Skills required for the target job will appear here." readonly></textarea>
+                        <p class="text-sm text-gray-500 mt-1">
+                            *This list simulates the requirements scraped from a job description.
+                        </p>
+                    </div>
+
+                    <!-- Resume Upload -->
+                    <div class="mb-5">
+                        <label for="resumeFile" class="block text-gray-700 font-semibold mb-2">
+                            3. Upload Your Resume (PDF Only):
+                        </label>
+                        <input type="file" id="resumeFile" accept=".pdf" class="w-full p-3 border border-gray-300 rounded-lg bg-white" required>
+                    </div>
+
+                    <button type="submit" class="btn bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg w-full text-lg transition duration-200 shadow-md">
+                        Analyze Gap & Generate Roadmap
+                    </button>
+                </form>
+            </div>
+        </div>
+        
+        <!-- Loading Indicator -->
+        <div id="loadingIndicator" class="text-center p-8 hidden">
+            <svg class="animate-spin -ml-1 mr-3 h-8 w-8 text-blue-600 mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <p class="mt-3 text-gray-600 font-medium">Analyzing resume and generating personalized roadmap...</p>
+        </div>
+
+        <!-- Results Display Area (Hidden until form is submitted) -->
+        <div id="resultsArea" class="hidden">
+            <!-- Profile Summary Card -->
+            <div class="bg-white rounded-xl shadow-custom mb-8">
+                <div class="card-header bg-blue-600">
+                    📊 Analysis Summary for: <span id="summaryGoal" class="font-extrabold text-yellow-300"></span>
+                </div>
+                <div class="p-6">
+                    <p class="text-lg mb-3">
+                        <strong class="text-gray-700">Current Skills Found:</strong> 
+                        <span id="currentSkillsFound" class="text-green-600 font-medium"></span>
+                    </p>
+                    <h3 class="text-2xl font-bold mb-4">
+                        Career Gap Identified: <span id="gapCount" class="text-red-600"></span> Missing Skill(s)
+                    </h3>
+                    <p class="text-base text-gray-700">
+                        <strong class="text-red-700">Total Estimated Time to Bridge Gap:</strong> 
+                        <span id="totalTime" class="text-red-600 font-extrabold text-xl"></span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Roadmap Section -->
+            <div class="bg-white rounded-xl shadow-custom mb-8">
+                <div class="card-header bg-yellow-600">
+                    💡 Personalized Learning Roadmap
+                </div>
+                <div class="p-6">
+                    <ul class="space-y-6" id="roadmapList">
+                        <!-- Roadmap steps will be inserted here by JavaScript -->
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Job Search Section -->
+            <div class="bg-white rounded-xl shadow-custom">
+                <div class="card-header bg-green-600">
+                    🌐 Find Jobs Matching Your Future Profile
+                </div>
+                <div class="p-6 text-center">
+                    <p class="mb-4 text-gray-700 font-medium">
+                        Search is automatically generated based on your **Target Role** and the **Missing Skills** in your roadmap!
+                    </p>
+                    <div class="flex flex-col md:flex-row space-y-4 md:space-y-0 md:space-x-4 justify-center">
+                        <button id="searchLinkedIn" class="bg-blue-800 hover:bg-blue-900 text-white font-bold py-3 px-6 rounded-lg transition duration-200 w-full md:w-1/2 shadow-md">
+                            Search LinkedIn Jobs Now
+                        </button>
+                        <button id="searchNaukri" class="bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 px-6 rounded-lg transition duration-200 w-full md:w-1/2 shadow-md">
+                            Search Naukri Jobs Now
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN JAVASCRIPT LOGIC -->
+    <script type="module">
+        // --- 1. CONFIGURATION AND KNOWLEDGE BASE (INTERNAL DB) ---
+        
+        // 1.1 Skills Mapping: Defines required skills for templates, technical synonyms, and course links/durations.
+        const SKILL_SYNONYMS = {
+            'python': 'Python', 'sql': 'SQL', 'aws': 'Cloud (AWS/Azure)', 'azure': 'Cloud (AWS/Azure)',
+            'machine learning': 'Machine Learning', 'ml': 'Machine Learning', 'tensorflow': 'Deep Learning',
+            'deep learning': 'Deep Learning', 'cybersecurity': 'Cyber Security', 'linux': 'Linux',
+            'networking': 'Networking', 'react': 'React', 'node': 'Node.js', 'javascript': 'JavaScript',
+            'data analysis': 'Data Analysis', 'statistics': 'Advanced Statistics', 'spark': 'Big Data (Spark/Hadoop)'
+        };
+
+        // 1.2 Course Mapping: The core knowledge base for the roadmap generation (The Solution)
+        const COURSE_MAPPING = {
+            'Machine Learning': {
+                course: "Coursera: ML Specialization (Stanford/DeepLearning.AI)",
+                link: "https://www.coursera.org/specializations/machine-learning-introduction",
+                duration: "4-6 Months",
+                icon: "🧠"
+            },
+            'Deep Learning': {
+                course: "Coursera: Deep Learning Specialization (Andrew Ng)",
+                link: "https://www.coursera.org/specializations/deep-learning",
+                duration: "4-5 Months",
+                icon: "💡"
+            },
+            'Cloud (AWS/Azure)': {
+                course: "AWS Certified Cloud Practitioner (Udemy/A Cloud Guru)",
+                link: "https://www.udemy.com/course/aws-certified-cloud-practitioner-clf-c01/",
+                duration: "1-2 Months",
+                icon: "☁️"
+            },
+            'Advanced Statistics': {
+                course: "EdX: Probability and Statistics in Data Science",
+                link: "https://www.edx.org/course/introduction-to-probability-and-data",
+                duration: "2-3 Months",
+                icon: "📈"
+            },
+            'Big Data (Spark/Hadoop)': {
+                course: "Coursera: Big Data Specialization (UCSD)",
+                link: "https://www.coursera.org/specializations/big-data",
+                duration: "3-5 Months",
+                icon: "💾"
+            },
+            'React': {
+                course: "Modern React with Redux (Udemy)",
+                link: "https://www.udemy.com/course/react-redux/",
+                duration: "2-3 Months",
+                icon: "⚛️"
+            },
+             'Node.js': {
+                course: "Node.js, Express, MongoDB & More (Udemy)",
+                link: "https://www.udemy.com/course/nodejs-express-mongodb-bootcamp/",
+                duration: "2-3 Months",
+                icon: "🌐"
+            },
+            'Cyber Security': {
+                course: "CompTIA Security+ Certification Course (CISA)",
+                link: "https://www.isc2.org/Certifications/CISSP",
+                duration: "4-6 Months",
+                icon: "🔒"
+            },
+             'Linux': {
+                course: "Linux Mastery: From Beginner to SuperUser (Udemy)",
+                link: "https://www.udemy.com/course/linux-mastery/",
+                duration: "1-2 Months",
+                icon: "🐧"
+            },
+             'Networking': {
+                course: "Cisco CCNA 200-301 Certification Course",
+                link: "https://www.cisco.com/c/en/us/training-events/training-certifications/certifications/associate/ccna.html",
+                duration: "3-4 Months",
+                icon: "📡"
+            }
+        };
+
+        // 1.3 Role Templates: Used for the smart dropdown selector.
+        const ROLE_TEMPLATES = {
+            'Data Scientist': 'Python, SQL, Machine Learning, Cloud (AWS/Azure), Advanced Statistics, Big Data (Spark/Hadoop)',
+            'Cloud Architect': 'Cloud (AWS/Azure), Networking, Linux, Cyber Security, Python',
+            'Full Stack Developer': 'React, Node.js, JavaScript, SQL, Cloud (AWS/Azure)',
+            'Cyber Security Analyst': 'Cyber Security, Networking, Linux, Python',
+        };
+        
+        // 1.4 Resume Structure Keywords for Validation (S2 Error) and Zonal Extraction
+        const RESUME_KEYWORDS = ['experience', 'education', 'skills', 'projects', 'certifications', 'summary', 'contact'];
+        const SKILL_EXTRACTION_SECTIONS = ['skills', 'experience', 'projects', 'summary', 'certifications'];
+        
+        // --- NEW S3 HYBRID/COMBINATION CHECK CONSTANTS ---
+        const HYBRID_PROMINENCE_KEYWORDS = ['summary', 'skills', 'qualifications', 'profile'];
+        const CHRONO_LATER_KEYWORDS = ['experience', 'employment', 'education'];
+
+        
+        // --- 2. CORE UTILITY FUNCTIONS ---
+        
+        /**
+         * Shows the custom modal/alert box with a message.
+         * @param {string} title - The title of the alert.
+         * @param {string} body - The main message body.
+         * @param {string} type - 'error' or 'success'.
+         */
+        function showAlert(title, body, type = 'error') {
+            const modal = document.getElementById('messageModal');
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalBody').innerHTML = body;
+            
+            // Set colors based on type
+            const titleElement = document.getElementById('modalTitle');
+            const buttonElement = modal.querySelector('button');
+            const borderColor = type === 'error' ? 'border-red-500' : 'border-green-500';
+            const buttonColor = type === 'error' ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700';
+
+            modal.className = modal.className.replace(/border-(red|green)-500/, borderColor);
+            titleElement.className = titleElement.className.replace(/text-(red|green)-700/, type === 'error' ? 'text-red-700' : 'text-green-700');
+            buttonElement.className = buttonElement.className.replace(/bg-(red|green)-600 hover:bg-(red|green)-700/, buttonColor);
+            
+            modal.classList.remove('hidden');
+        }
+
+        /**
+         * Cleans and tokenizes text.
+         * @param {string} text - The raw text to process.
+         * @returns {Array<string>} - Array of normalized words/phrases.
+         */
+        function normalizeText(text) {
+            return text.toLowerCase().replace(/[^a-z0-9\s,]/g, '').trim();
+        }
+        
+        /**
+         * Helper function to find the index of the first occurrence of any keyword.
+         * @param {string} text - The search text (normalized).
+         * @param {Array<string>} keywords - Keywords to search for.
+         * @returns {number} - The earliest index found, or -1.
+         */
+        function findEarliestIndex(text, keywords) {
+            let earliestIndex = -1;
+            for (const keyword of keywords) {
+                const index = text.indexOf(keyword);
+                if (index !== -1) {
+                    if (earliestIndex === -1 || index < earliestIndex) {
+                        earliestIndex = index;
+                    }
+                }
+            }
+            return earliestIndex;
+        }
+
+
+        /**
+         * Extracts skills by looking in resume-specific zones (Zonal Skill Extraction).
+         * @param {string} resumeText - The entire text content of the PDF.
+         * @returns {Array<string>} - A unique list of skills found.
+         */
+        function getCurrentSkills(resumeText) {
+            const normalizedText = normalizeText(resumeText);
+            const foundSkills = new Set();
+            
+            // 2. Zonal Extraction Logic: Search primarily in skill/experience sections
+            let searchableArea = "";
+            
+            // Find indices of all major section headings
+            const sectionIndices = [];
+            for (const keyword of RESUME_KEYWORDS) {
+                let index = normalizedText.indexOf(keyword);
+                while (index !== -1) {
+                    if (index >= 0) {
+                        sectionIndices.push({ index, keyword });
+                    }
+                    index = normalizedText.indexOf(keyword, index + keyword.length);
+                }
+            }
+
+            // Sort indices and create searchable area by combining relevant blocks
+            sectionIndices.sort((a, b) => a.index - b.index);
+
+            for(let i = 0; i < sectionIndices.length; i++) {
+                 const start = sectionIndices[i].index;
+                 const end = (i + 1 < sectionIndices.length) ? sectionIndices[i+1].index : normalizedText.length;
+                 const block = normalizedText.substring(start, end);
+                 
+                 // If the section keyword is one we want to extract skills from
+                 if (SKILL_EXTRACTION_SECTIONS.includes(sectionIndices[i].keyword)) {
+                     searchableArea += " " + block;
+                 }
+            }
+
+            // Fallback: If no defined sections found, search the entire body
+            if (searchableArea.trim().length < 10) {
+                searchableArea = normalizedText;
+            }
+
+            // 3. Match Synonyms against the Zonal Text
+            const lowerArea = searchableArea.toLowerCase();
+
+            // Match full phrases first (like 'machine learning')
+            for (const [lowerPhrase, displaySkill] of Object.entries(SKILL_SYNONYMS)) {
+                if (lowerArea.includes(lowerPhrase.toLowerCase())) {
+                    foundSkills.add(displaySkill);
+                }
+            }
+            
+            return Array.from(foundSkills);
+        }
+
+        /**
+         * Extracts text from the uploaded PDF file.
+         * @param {File} file - The file object from the input.
+         * @returns {Promise<string>} - The extracted text content.
+         */
+        async function extractTextFromPDF(file) {
+            const pdfjsLib = window.pdfjsLib;
+            const arrayBuffer = await file.arrayBuffer();
+            const pdfDocument = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            
+            let fullText = '';
+            for (let i = 1; i <= pdfDocument.numPages; i++) {
+                const page = await pdfDocument.getPage(i);
+                const textContent = await page.getTextContent();
+                fullText += textContent.items.map(item => item.str).join(' ') + '\n';
+            }
+            return fullText;
+        }
+
+        // --- 3. MAIN ANALYSIS LOGIC ---
+
+        /**
+         * Performs the Gap Analysis and generates the roadmap.
+         * @param {string} resumeText - The extracted text from the PDF.
+         */
+        function performGapAnalysis(resumeText) {
+            const targetRole = document.getElementById('targetRoleSelect').value;
+            const requiredSkillsText = document.getElementById('requiredSkills').value;
+            const requiredSkills = requiredSkillsText.split(',').map(s => s.trim()).filter(s => s.length > 0);
+
+            // 1. Zonal Skill Extraction (What You Have)
+            const currentSkills = getCurrentSkills(resumeText);
+            const currentSkillsSet = new Set(currentSkills.map(s => s.toLowerCase()));
+
+            // 2. The Set Subtraction (The Gap)
+            const missingSkills = [];
+            let totalMinDuration = 0;
+            const requiredSkillsNormalized = requiredSkills.map(s => s.trim());
+
+            requiredSkillsNormalized.forEach(requiredSkill => {
+                let isMissing = true;
+                
+                // Check if the required skill is present in the extracted current skills
+                for (const currentSkill of currentSkills) {
+                    // Check for an exact match or a match via normalization
+                    if (currentSkill.toLowerCase() === requiredSkill.toLowerCase()) {
+                        isMissing = false;
+                        break;
+                    }
+                }
+
+                // If the skill is truly missing AND we have a course for it, add it to the gap
+                if (isMissing && COURSE_MAPPING[requiredSkill]) {
+                    missingSkills.push(requiredSkill);
+                    const durationMatch = COURSE_MAPPING[requiredSkill].duration.match(/(\d+)/);
+                    if (durationMatch) {
+                        totalMinDuration += parseInt(durationMatch[1], 10);
+                    }
+                }
+            });
+
+            // 3. UI Update and Roadmap Generation (Step 3 & 4)
+            document.getElementById('summaryGoal').textContent = targetRole;
+            document.getElementById('currentSkillsFound').textContent = currentSkills.join(', ') || "No core skills detected.";
+            document.getElementById('gapCount').textContent = missingSkills.length;
+            document.getElementById('totalTime').textContent = `${totalMinDuration} - ${totalMinDuration + 2} Months`; // Simple calculation
+
+            const roadmapList = document.getElementById('roadmapList');
+            roadmapList.innerHTML = ''; // Clear previous results
+
+            // --- ROADMAP GENERATOR LOGIC ---
+            if (missingSkills.length === 0) {
+                // SUCCESS: Renders the congratulations message
+                roadmapList.innerHTML = `<li class="p-4 bg-green-50 text-green-800 font-bold rounded-lg border-l-4 border-green-600">
+                    🎉 Congratulations! You have all the core skills for the ${targetRole} role. The roadmap indicates you are job-ready!
+                </li>`;
+            } else {
+                // FAILURE: Renders the list of required courses
+                missingSkills.forEach((skill, index) => {
+                    const recommendation = COURSE_MAPPING[skill];
+                    const listItem = document.createElement('li');
+                    listItem.className = 'p-4 bg-gray-50 rounded-lg border-l-4 border-indigo-500 shadow-sm';
+                    listItem.innerHTML = `
+                        <div class="flex items-center space-x-3 mb-2">
+                            <span class="text-2xl">${recommendation.icon}</span>
+                            <h4 class="text-xl font-bold text-gray-800">
+                                Gap ${index + 1}: ${skill}
+                            </h4>
+                        </div>
+                        <p class="mb-2 text-gray-700">
+                            <strong>Recommended Course (Time: ${recommendation.duration}):</strong> 
+                            <a href="${recommendation.link}" target="_blank" class="text-blue-600 hover:text-blue-800 underline font-medium transition duration-150">
+                                ${recommendation.course} 
+                            </a>
+                        </p>
+                        <p class="text-sm text-gray-500">
+                            <strong>Action:</strong> ${recommendation.action || 'Build a portfolio project demonstrating this skill.'}
+                        </p>
+                    `;
+                    roadmapList.appendChild(listItem);
+                });
+            }
+            
+            // This is the line that makes the entire results section visible
+            document.getElementById('resultsArea').classList.remove('hidden');
+        }
+
+        // --- 4. EVENT LISTENERS AND INITIALIZATION ---
+        
+        // 4.1 Template Selector Logic
+        document.getElementById('targetRoleSelect').addEventListener('change', (e) => {
+            const selectedRole = e.target.value;
+            document.getElementById('requiredSkills').value = ROLE_TEMPLATES[selectedRole];
+        });
+        
+        // Initialize the text area with the default value on load
+        document.addEventListener('DOMContentLoaded', () => {
+             document.getElementById('requiredSkills').value = ROLE_TEMPLATES[document.getElementById('targetRoleSelect').value];
+        });
+
+        // 4.2 Form Submission (The Trigger)
+        document.getElementById('gapAnalysisForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            document.getElementById('loadingIndicator').classList.remove('hidden');
+            document.getElementById('resultsArea').classList.add('hidden'); // Hide previous results
+            
+            const fileInput = document.getElementById('resumeFile');
+            const file = fileInput.files[0];
+
+            if (!file) {
+                 showAlert('Input Error', 'Please upload a PDF file.');
+                 document.getElementById('loadingIndicator').classList.add('hidden');
+                 return;
+            }
+
+            if (file.type !== 'application/pdf') {
+                 showAlert('Input Error', 'Only PDF files are accepted.');
+                 document.getElementById('loadingIndicator').classList.add('hidden');
+                 return;
+            }
+            
+            try {
+                // Step 1: Extract Text from PDF
+                const resumeText = await extractTextFromPDF(file);
+                
+                // R2 Validation (HOD Test - Text Density Check)
+                if (resumeText.length < 50) { 
+                    throw new Error("Text content not found (R2 Error). The uploaded PDF must be text-searchable, not a scanned image or blank document.");
+                }
+                
+                const normalizedText = normalizeText(resumeText);
+                
+                // --- S2 Validation (Structural Check) ---
+                const foundSections = RESUME_KEYWORDS.filter(k => normalizedText.includes(k));
+
+                if (foundSections.length < 2) {
+                    throw new Error("Structural Content Missing (S2 Error). This file does not appear to contain standard resume sections (e.g., 'Experience', 'Skills', 'Education').");
+                }
+                
+                // --- S3 Validation (Hybrid/Combination Format Check) ---
+                // Hybrid format requires skills/summary to appear BEFORE experience/education.
+                const earliestProminenceIndex = findEarliestIndex(normalizedText, HYBRID_PROMINENCE_KEYWORDS);
+                const earliestChronoIndex = findEarliestIndex(normalizedText, CHRONO_LATER_KEYWORDS);
+                
+                if (earliestProminenceIndex === -1 || earliestChronoIndex === -1) {
+                    // Cannot confirm format if key sections are missing, fail gracefully.
+                    throw new Error("Format Validation Failed (S3 Error). Resume structure is too ambiguous. Ensure clear 'Skills' and 'Experience' sections are present.");
+                }
+                
+                if (earliestProminenceIndex > earliestChronoIndex) {
+                    // This means Experience came before Skills/Summary, indicating a Chronological format.
+                    throw new Error("Format Validation Failed (S3 Error). Only **Combination/Hybrid** resumes are supported, where the **Skills/Summary section must appear before the Experience section**.");
+                }
+
+
+                // Step 2 & 3: Perform Analysis and Generate Roadmap
+                performGapAnalysis(resumeText);
+
+            } catch (error) {
+                console.error("Analysis Error:", error);
+                showAlert('Analysis Error', error.message || 'An unexpected error occurred during PDF processing.');
+            } finally {
+                document.getElementById('loadingIndicator').classList.add('hidden');
+            }
+        });
+
+        // 4.3 Job Search Redirection (Step 4 - The Validation)
+        function setupSearchRedirection(platform) {
+            return function() {
+                const targetRole = document.getElementById('targetRoleSelect').value;
+                const requiredSkillsText = document.getElementById('requiredSkills').value;
+                const requiredSkills = requiredSkillsText.split(',').map(s => s.trim()).filter(s => s.length > 0);
+                
+                // Use the Target Role as the base query, and skills as filters
+                const query = requiredSkills.length > 0 
+                    ? `${targetRole} ${requiredSkills.join(' ')}` 
+                    : targetRole;
+
+                const encodedQuery = encodeURIComponent(query);
+                let searchUrl;
+                
+                if (platform === 'linkedin') {
+                    // Smart search using Google's site: operator
+                    searchUrl = `https://www.google.com/search?q=${encodedQuery}+site%3Alinkedin.com%2Fjobs`;
+                } else if (platform === 'naukri') {
+                     // Smart search using Google's site: operator
+                    searchUrl = `https://www.google.com/search?q=${encodedQuery}+site%3Anaukri.com`;
+                }
+
+                if (searchUrl) {
+                    window.open(searchUrl, '_blank');
+                } else {
+                    showAlert('Search Error', 'Could not generate a valid search URL.');
+                }
+            };
+        }
+
+        document.getElementById('searchLinkedIn').addEventListener('click', setupSearchRedirection('linkedin'));
+        document.getElementById('searchNaukri').addEventListener('click', setupSearchRedirection('naukri'));
+
+    </script>
+</body>
+</html>
